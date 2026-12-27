@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -25,67 +27,116 @@ class _ScanPageCarouselState extends State<ScanPageCarousel> {
 
   List<String> barcodes = <String>[];
   String? _lastConsultedBarcode;
-  int? _carrouselMovingTo;
+  int? _pendingMovePage;
+  bool _moveCallbackScheduled = false;
+  bool _isFlushingMove = false;
   int _lastIndex = 0;
 
   late ContinuousScanModel _model;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _model = context.watch<ContinuousScanModel>();
+  void _syncCarouselWithModel() {
+    _model = Provider.of<ContinuousScanModel>(context, listen: false);
+    final (String, String?) _ = context
+        .select<ContinuousScanModel, (String, String?)>(
+          (ContinuousScanModel model) => (
+            model.getBarcodes().join('\u0000'),
+            model.latestConsultedBarcode,
+          ),
+        );
 
-    if (!ExternalScanCarouselManager.read(context).controller.ready) {
-      return;
-    }
-
-    barcodes = _model.getBarcodes();
+    barcodes = List<String>.of(_model.getBarcodes());
+    final String? latestConsultedBarcode = _model.latestConsultedBarcode;
 
     if (barcodes.isEmpty) {
       // Ensure to reset all variables
       _lastConsultedBarcode = null;
-      _carrouselMovingTo = null;
+      _pendingMovePage = null;
       _lastIndex = 0;
       return;
-    } else if (_lastConsultedBarcode == _model.latestConsultedBarcode) {
+    } else if (_lastConsultedBarcode == latestConsultedBarcode) {
       // Prevent multiple irrelevant movements
       return;
     }
 
-    _lastConsultedBarcode = _model.latestConsultedBarcode;
+    _lastConsultedBarcode = latestConsultedBarcode;
     final int cardsCount = barcodes.length + 1;
 
-    if (_model.latestConsultedBarcode != null &&
-        _model.latestConsultedBarcode!.isNotEmpty) {
-      final int indexBarcode = barcodes.indexOf(_model.latestConsultedBarcode!);
+    if (latestConsultedBarcode != null && latestConsultedBarcode.isNotEmpty) {
+      final int indexBarcode = barcodes.indexOf(latestConsultedBarcode);
       if (indexBarcode >= 0) {
         final int indexCarousel = indexBarcode + 1;
-        _moveControllerTo(indexCarousel);
+        _scheduleMoveControllerTo(indexCarousel);
       } else {
-        if (_lastIndex > cardsCount) {
-          _moveControllerTo(cardsCount);
+        if (_lastIndex >= cardsCount) {
+          _scheduleMoveControllerTo(cardsCount - 1);
         } else {
-          _moveControllerTo(_lastIndex);
+          _scheduleMoveControllerTo(_lastIndex);
         }
       }
     } else {
-      _moveControllerTo(0);
+      _scheduleMoveControllerTo(0);
     }
   }
 
-  Future<void> _moveControllerTo(int page) async {
-    if (_carrouselMovingTo == null && _lastIndex != page) {
-      widget.onPageChangedTo?.call(page, page >= 1 ? barcodes[page - 1] : null);
+  void _scheduleMoveControllerTo(int page) {
+    _pendingMovePage = page;
+    if (_moveCallbackScheduled) {
+      return;
+    }
+    _moveCallbackScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _moveCallbackScheduled = false;
+      unawaited(_flushPendingMove());
+    });
+  }
 
-      _carrouselMovingTo = page;
-      ExternalScanCarouselManager.read(context).animatePageTo(page);
-      _carrouselMovingTo = null;
+  Future<void> _flushPendingMove() async {
+    if (!mounted || _isFlushingMove) {
+      return;
+    }
+    _isFlushingMove = true;
+    try {
+      final ExternalScanCarouselManagerState manager =
+          ExternalScanCarouselManager.read(context);
+      while (mounted) {
+        final int? targetPage = _pendingMovePage;
+        if (targetPage == null) {
+          return;
+        }
+        _pendingMovePage = null;
+        if (!manager.controller.ready) {
+          await manager.controller.onReady;
+          if (!mounted) {
+            return;
+          }
+          // If a newer target arrived while waiting for the controller, handle it.
+          if (_pendingMovePage != null) {
+            continue;
+          }
+        }
+        await _moveControllerTo(targetPage, manager);
+      }
+    } finally {
+      _isFlushingMove = false;
+    }
+  }
+
+  Future<void> _moveControllerTo(
+    int page,
+    ExternalScanCarouselManagerState manager,
+  ) async {
+    if (_lastIndex != page) {
+      widget.onPageChangedTo?.call(
+        page,
+        page >= 1 && page <= barcodes.length ? barcodes[page - 1] : null,
+      );
+      await manager.animatePageTo(page);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    barcodes = _model.getBarcodes();
+    _syncCarouselWithModel();
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -154,37 +205,46 @@ class _ScanPageCarouselState extends State<ScanPageCarousel> {
     );
   }
 
-  Widget _cardWidget(String barcode) {
-    switch (_model.getBarcodeState(barcode)!) {
-      case ScannedProductState.FOUND:
-      case ScannedProductState.CACHED:
-        return ScanProductCardLoader(
-          barcode: barcode,
-          onRemoveProduct: (_) => _model.removeBarcode(barcode),
-        );
-      case ScannedProductState.LOADING:
-        return ScanProductCardLoading(
-          barcode: barcode,
-          onRemoveProduct: (_) => _model.removeBarcode(barcode),
-        );
-      case ScannedProductState.NOT_FOUND:
-      case ScannedProductState.FOUND_BUT_CONSIDERED_AS_NOT_FOUND:
-        return ScanProductCardNotFound(
-          barcode: barcode,
-          onAddProduct: () async {
-            await _model.refresh();
-            setState(() {});
-          },
-          onRemoveProduct: (_) => _model.removeBarcode(barcode),
-        );
-      case ScannedProductState.ERROR_INTERNET:
-        return ScanProductCardError(
-          barcode: barcode,
-          errorType: ScannedProductState.ERROR_INTERNET,
-          onRemoveProduct: (_) => _model.removeBarcode(barcode),
-        );
-    }
-  }
+  Widget _cardWidget(String barcode) =>
+      Selector<ContinuousScanModel, ScannedProductState?>(
+        selector: (_, ContinuousScanModel model) =>
+            model.getBarcodeState(barcode),
+        builder: (_, ScannedProductState? state, _) {
+          switch (state) {
+            case null:
+              return EMPTY_WIDGET;
+            case ScannedProductState.FOUND:
+            case ScannedProductState.CACHED:
+              return ScanProductCardLoader(
+                barcode: barcode,
+                onRemoveProduct: (_) => _model.removeBarcode(barcode),
+              );
+            case ScannedProductState.LOADING:
+              return ScanProductCardLoading(
+                barcode: barcode,
+                onRemoveProduct: (_) => _model.removeBarcode(barcode),
+              );
+            case ScannedProductState.NOT_FOUND:
+            case ScannedProductState.FOUND_BUT_CONSIDERED_AS_NOT_FOUND:
+              return ScanProductCardNotFound(
+                barcode: barcode,
+                onAddProduct: () async {
+                  await _model.refresh();
+                  if (mounted) {
+                    setState(() {});
+                  }
+                },
+                onRemoveProduct: (_) => _model.removeBarcode(barcode),
+              );
+            case ScannedProductState.ERROR_INTERNET:
+              return ScanProductCardError(
+                barcode: barcode,
+                errorType: ScannedProductState.ERROR_INTERNET,
+                onRemoveProduct: (_) => _model.removeBarcode(barcode),
+              );
+          }
+        },
+      );
 
   double _computeViewPortFraction() {
     final double screenWidth = MediaQuery.sizeOf(context).width;
