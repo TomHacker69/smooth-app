@@ -52,7 +52,13 @@ class KnowledgePanelTitleCard extends StatelessWidget {
         colorFromEvaluation = evaluation.getColor(context);
         backgroundIconColor = colorFromEvaluation;
 
-        iconColor = colorFromEvaluation ?? theme.primaryDark;
+        final bool roundedIcon =
+            context.read<KnowledgePanelTitleConfig?>()?.roundedIcon ?? false;
+        iconColor =
+            colorFromEvaluation ??
+            (lightTheme || roundedIcon
+                ? theme.primaryDark
+                : theme.primaryLight);
 
         textColor =
             colorFromEvaluation ??
@@ -221,7 +227,7 @@ class _KnowledgePanelTitleIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool rounded =
-        context.read<KnowledgePanelTitleConfig?>()?.roundedIcon ?? true;
+        context.read<KnowledgePanelTitleConfig?>()?.roundedIcon ?? false;
 
     if (rounded) {
       return CircleAvatar(

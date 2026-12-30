@@ -47,7 +47,7 @@ class KnowledgePanelCard extends StatelessWidget {
         product: product,
         isInitiallyExpanded: false,
         isClickable: isClickable,
-        roundedIcons: true,
+        roundedIcons: false,
         overrideStyle: false,
         simplified: simplified,
       );

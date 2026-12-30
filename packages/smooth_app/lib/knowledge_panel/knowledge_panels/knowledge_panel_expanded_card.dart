@@ -16,7 +16,7 @@ class KnowledgePanelExpandedCard extends StatelessWidget {
     required this.isInitiallyExpanded,
     required this.isClickable,
     required this.simplified,
-    this.roundedIcons = true,
+    this.roundedIcons = false,
     this.overrideStyle = true,
   });
 
