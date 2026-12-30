@@ -4,6 +4,7 @@ import 'package:smooth_app/generic_lib/design_constants.dart';
 import 'package:smooth_app/generic_lib/widgets/smooth_sliver_card.dart';
 import 'package:smooth_app/l10n/app_localizations.dart';
 import 'package:smooth_app/pages/prices/price_amount_card_item.dart';
+import 'package:smooth_app/pages/prices/price_amount_model.dart';
 import 'package:smooth_app/pages/prices/price_model.dart';
 
 /// Card that displays the amounts (discounted or not) for price adding.
@@ -26,20 +27,21 @@ class PriceAmountCard extends StatelessWidget {
       contentPadding: const EdgeInsetsDirectional.symmetric(
         horizontal: SMALL_SPACE,
       ),
-      child: ListView.separated(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: model.length,
-        separatorBuilder: (BuildContext context, int index) => const Divider(),
-        itemBuilder: (BuildContext context, int index) => Padding(
-          padding: const EdgeInsetsDirectional.symmetric(
-            vertical: MEDIUM_SPACE,
-          ),
-          child: PriceAmountCardItem(
-            index: index,
-            key: Key('PriceAmountCardItem_$index'),
-          ),
-        ),
+      child: Column(
+        children: <Widget>[
+          for (int index = 0; index < model.length; index++) ...<Widget>[
+            if (index > 0) const Divider(),
+            Padding(
+              padding: const EdgeInsetsDirectional.symmetric(
+                vertical: MEDIUM_SPACE,
+              ),
+              child: PriceAmountCardItem(
+                index: index,
+                key: ValueKey<PriceAmountModel>(model.elementAt(index)),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

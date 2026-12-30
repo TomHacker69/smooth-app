@@ -34,6 +34,12 @@ class PriceAmountField extends StatelessWidget {
           ? appLocalizations.prices_amount_price_discounted
           : appLocalizations.prices_amount_price_normal,
       textInputType: _priceTextInputType,
+      scrollPadding: const EdgeInsets.only(
+        left: 20.0,
+        top: 20.0,
+        right: 20.0,
+        bottom: 120.0,
+      ),
       suffixIcon: SizedBox(
         height: kMinInteractiveDimension,
         width: 10.0,

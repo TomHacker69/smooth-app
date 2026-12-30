@@ -155,11 +155,11 @@ class _ProductPriceAddPageState extends State<ProductPriceAddPage>
                       ),
                     ),
                     if (model.length > 0)
-                      SliverPadding(
-                        padding: const EdgeInsetsDirectional.symmetric(
+                      const SliverPadding(
+                        padding: EdgeInsetsDirectional.symmetric(
                           horizontal: LARGE_SPACE,
                         ),
-                        sliver: PriceAmountCard(key: UniqueKey()),
+                        sliver: PriceAmountCard(),
                       ),
                     if (model.multipleProducts)
                       const SliverPadding(
@@ -172,10 +172,12 @@ class _ProductPriceAddPageState extends State<ProductPriceAddPage>
                           child: PriceAddProductCard(),
                         ),
                       ),
-                    // so that the last items don't get hidden by the FAB
-                    const SliverPadding(
+                    // so that the last items don't get hidden by the FAB or the keyboard
+                    SliverPadding(
                       padding: EdgeInsetsDirectional.only(
-                        bottom: MINIMUM_TOUCH_SIZE * 2,
+                        bottom:
+                            MINIMUM_TOUCH_SIZE * 2 +
+                            (model.multipleProducts ? 0.0 : MINIMUM_TOUCH_SIZE),
                       ),
                     ),
                   ],

@@ -33,6 +33,7 @@ class SmoothTextFormField extends StatefulWidget {
     this.maxLines,
     this.borderRadius,
     this.contentPadding,
+    this.scrollPadding = const EdgeInsets.all(20.0),
     this.outlined = false,
   });
 
@@ -57,6 +58,7 @@ class SmoothTextFormField extends StatefulWidget {
   final int? maxLines;
   final BorderRadius? borderRadius;
   final EdgeInsetsGeometry? contentPadding;
+  final EdgeInsets scrollPadding;
   final bool outlined;
 
   @override
@@ -105,6 +107,7 @@ class _SmoothTextFormFieldState extends State<SmoothTextFormField> {
       autofillHints: widget.autofillHints,
       autofocus: widget.autofocus ?? false,
       maxLines: widget.maxLines,
+      scrollPadding: widget.scrollPadding,
       autovalidateMode: AutovalidateMode.onUserInteraction,
       onChanged:
           widget.onChanged ??
