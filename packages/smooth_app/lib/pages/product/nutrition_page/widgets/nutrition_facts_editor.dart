@@ -144,6 +144,7 @@ class _NutrientRowState extends State<NutrientRow>
                       widget.orderedNutrient,
                       widget.position,
                       widget.isLast,
+                      widget.nutritionContainer,
                     ),
                   ),
                 ),
@@ -246,6 +247,7 @@ class _NutrientValueCell extends StatelessWidget {
     this.orderedNutrient,
     this.position,
     this.isLast,
+    this.nutritionContainer,
   );
 
   final TextEditingControllerWithHistory controller;
@@ -253,6 +255,7 @@ class _NutrientValueCell extends StatelessWidget {
   final OrderedNutrient orderedNutrient;
   final int position;
   final bool isLast;
+  final NutritionContainerHelper nutritionContainer;
 
   @override
   Widget build(BuildContext context) {
@@ -311,61 +314,79 @@ class _NutrientValueCell extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8.0),
                     ),
                     child: Padding(
-                      padding: const EdgeInsetsDirectional.symmetric(
-                        horizontal: MEDIUM_SPACE,
+                      padding: const EdgeInsetsDirectional.only(
+                        start: VERY_SMALL_SPACE,
+                        end: MEDIUM_SPACE,
                       ),
-                      child: TextFormField(
-                        controller: controller,
-                        enabled: controller.isSet,
-                        focusNode: focusNodes[orderedNutrient],
-                        decoration: const InputDecoration.collapsed(
-                          hintText: '',
-                        ),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          signed: false,
-                          decimal: true,
-                        ),
-                        textInputAction: isLast ? null : TextInputAction.next,
-                        inputFormatters: <TextInputFormatter>[
-                          FilteringTextInputFormatter.allow(
-                            SimpleInputNumberField.getNumberRegExp(
-                              decimal: true,
+                      child: Row(
+                        children: <Widget>[
+                          if (nutrient != null)
+                            _NutrientModifierButton(
+                              nutritionContainer: nutritionContainer,
+                              nutrient: nutrient,
+                              enabled: controller.isSet,
+                            ),
+                          Expanded(
+                            child: TextFormField(
+                              controller: controller,
+                              enabled: controller.isSet,
+                              focusNode: focusNodes[orderedNutrient],
+                              decoration: const InputDecoration.collapsed(
+                                hintText: '',
+                              ),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    signed: false,
+                                    decimal: true,
+                                  ),
+                              textInputAction: isLast
+                                  ? null
+                                  : TextInputAction.next,
+                              inputFormatters: <TextInputFormatter>[
+                                FilteringTextInputFormatter.allow(
+                                  SimpleInputNumberField.getNumberRegExp(
+                                    decimal: true,
+                                  ),
+                                ),
+                                DecimalSeparatorRewriter(decimalNumberFormat),
+                              ],
+                              onFieldSubmitted: (String value) {
+                                focusNodes[orderedNutrient]?.unfocus();
+
+                                if (isLast) {
+                                  return;
+                                }
+
+                                final int position = focusNodes.keys.indexOf(
+                                  orderedNutrient,
+                                );
+
+                                focusNodes[focusNodes.keys.elementAt(
+                                      position + 1,
+                                    )]
+                                    ?.requestFocus();
+                              },
+                              validator: (String? value) {
+                                if (value == null ||
+                                    value.trim().isEmpty ||
+                                    value == 'traces') {
+                                  return null;
+                                }
+                                // special case: "missing" nutrient
+                                if (value == _missingNutrientValue) {
+                                  return null;
+                                }
+                                try {
+                                  decimalNumberFormat.parse(value);
+                                  return null;
+                                } catch (e) {
+                                  return appLocalizations
+                                      .nutrition_page_invalid_number;
+                                }
+                              },
                             ),
                           ),
-                          DecimalSeparatorRewriter(decimalNumberFormat),
                         ],
-                        onFieldSubmitted: (String value) {
-                          focusNodes[orderedNutrient]?.unfocus();
-
-                          if (isLast) {
-                            return;
-                          }
-
-                          final int position = focusNodes.keys.indexOf(
-                            orderedNutrient,
-                          );
-
-                          focusNodes[focusNodes.keys.elementAt(position + 1)]
-                              ?.requestFocus();
-                        },
-                        validator: (String? value) {
-                          if (value == null ||
-                              value.trim().isEmpty ||
-                              value == 'traces') {
-                            return null;
-                          }
-                          // special case: "missing" nutrient
-                          if (value == _missingNutrientValue) {
-                            return null;
-                          }
-                          try {
-                            decimalNumberFormat.parse(value);
-                            return null;
-                          } catch (e) {
-                            return appLocalizations
-                                .nutrition_page_invalid_number;
-                          }
-                        },
                       ),
                     ),
                   ),
@@ -380,6 +401,60 @@ class _NutrientValueCell extends StatelessWidget {
             else
               const SizedBox(width: MEDIUM_SPACE),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NutrientModifierButton extends StatelessWidget {
+  const _NutrientModifierButton({
+    required this.nutritionContainer,
+    required this.nutrient,
+    required this.enabled,
+  });
+
+  final NutritionContainerHelper nutritionContainer;
+  final Nutrient nutrient;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final NutrientModifier? modifier = nutritionContainer.getModifier(nutrient);
+    final String label = modifier?.offTag ?? '=';
+    return PopupMenuButton<NutrientModifier?>(
+      enabled: enabled,
+      padding: EdgeInsets.zero,
+      tooltip: '',
+      initialValue: modifier,
+      onSelected: (NutrientModifier? value) =>
+          nutritionContainer.setNutrientModifier(nutrient, value),
+      itemBuilder: (BuildContext context) =>
+          <PopupMenuEntry<NutrientModifier?>>[
+            const PopupMenuItem<NutrientModifier?>(
+              value: null,
+              child: Text('='),
+            ),
+            for (final NutrientModifier supported
+                in NutritionContainerHelper.supportedModifiers)
+              PopupMenuItem<NutrientModifier?>(
+                value: supported,
+                child: Text(supported.offTag),
+              ),
+          ],
+      child: Padding(
+        padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: VERY_SMALL_SPACE,
+          vertical: VERY_SMALL_SPACE,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: modifier == null
+                ? Theme.of(context).hintColor
+                : Theme.of(context).colorScheme.primary,
+          ),
         ),
       ),
     );

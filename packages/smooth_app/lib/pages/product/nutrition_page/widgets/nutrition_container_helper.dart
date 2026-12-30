@@ -61,6 +61,21 @@ class NutritionContainerHelper extends ChangeNotifier {
   /// Initial nutrient units.
   final Map<Nutrient, Unit> _initialUnits = <Nutrient, Unit>{};
 
+  /// Nutrient modifiers.
+  final Map<Nutrient, NutrientModifier?> _modifiers =
+      <Nutrient, NutrientModifier?>{};
+
+  /// Initial nutrient modifiers.
+  final Map<Nutrient, NutrientModifier?> _initialModifiers =
+      <Nutrient, NutrientModifier?>{};
+
+  /// Supported modifiers selectable in the UI.
+  static const List<NutrientModifier> supportedModifiers = <NutrientModifier>[
+    NutrientModifier.approximately,
+    NutrientModifier.lessThan,
+    NutrientModifier.greaterThan,
+  ];
+
   /// Nutrients added by the end-user.
   final Set<Nutrient> _added = <Nutrient>{};
 
@@ -242,6 +257,18 @@ class NutritionContainerHelper extends ChangeNotifier {
   /// Stores the nutrient [Unit].
   void setNutrientUnit(Nutrient nutrient, Unit unit) => _units[nutrient] = unit;
 
+  /// Returns the nutrient [NutrientModifier], or null when exact.
+  NutrientModifier? getModifier(Nutrient nutrient) => _modifiers[nutrient];
+
+  /// Stores the nutrient [NutrientModifier].
+  void setNutrientModifier(Nutrient nutrient, NutrientModifier? modifier) {
+    if (_modifiers[nutrient] == modifier) {
+      return;
+    }
+    _modifiers[nutrient] = modifier;
+    notifyListeners();
+  }
+
   /// To be used when an [OrderedNutrient] is added to the input list
   void add(OrderedNutrient orderedNutrient) =>
       _added.add(getNutrient(orderedNutrient)!);
@@ -336,8 +363,11 @@ class NutritionContainerHelper extends ChangeNotifier {
       final Nutrient nutrient = getNutrient(orderedNutrient)!;
       final NutritionValue? nutritionValue = nutritionValues[nutrient];
       final Unit unit = nutritionValue?.unit ?? nutrient.typicalUnit;
+      final NutrientModifier? modifier = nutritionValue?.modifier;
       _units[nutrient] = unit;
       _initialUnits[nutrient] = unit;
+      _modifiers[nutrient] = modifier;
+      _initialModifiers[nutrient] = modifier;
       if (nutritionValue != null) {
         _values[nutrient] = nutritionValue;
       }
@@ -354,6 +384,9 @@ class NutritionContainerHelper extends ChangeNotifier {
     }
     for (final Nutrient nutrient in _units.keys) {
       if (_initialUnits[nutrient] != _units[nutrient]) {
+        return true;
+      }
+      if (_initialModifiers[nutrient] != _modifiers[nutrient]) {
         return true;
       }
     }
@@ -394,6 +427,8 @@ class NutritionContainerHelper extends ChangeNotifier {
       final NutritionValue? loaded = _values[nutrient];
       final String? edited = _edited[nutrient];
       final Unit unit = _units[nutrient]!;
+      final NutrientModifier? modifier = _modifiers[nutrient];
+      final bool modifierChanged = modifier != _initialModifiers[nutrient];
       if (perSizeChanged && loaded != null) {
         removedValues[nutrient] = NutritionValue(
           unit: _initialUnits[nutrient],
@@ -402,7 +437,8 @@ class NutritionContainerHelper extends ChangeNotifier {
       }
       if (!perSizeChanged &&
           edited == null &&
-          unit == _initialUnits[nutrient]) {
+          unit == _initialUnits[nutrient] &&
+          !modifierChanged) {
         continue;
       }
       final String? valueString = edited ?? _getValueString(loaded);
@@ -413,7 +449,7 @@ class NutritionContainerHelper extends ChangeNotifier {
       nutritionValues[nutrient] = NutritionValue(
         unit: unit,
         valueString: valueString,
-        modifier: edited == null ? loaded?.modifier : null,
+        modifier: valueString.isEmpty ? null : modifier,
       );
     }
     NutritionSet getPackagingSet(

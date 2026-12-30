@@ -363,5 +363,49 @@ void main() {
         ..setServingText('30 g');
       expect(helper.getChangedProducts('1'), isEmpty);
     });
+
+    test('loads, edits, and saves nutrient modifiers (~, <, >)', () {
+      final NutritionContainerHelper helper = _helper(<Map<String, dynamic>>[
+        _inputSet(_packaging, '100g', <String, Map<String, dynamic>>{
+          'fat': <String, dynamic>{..._value('g', '0.5'), 'modifier': '<'},
+          'sugars': _value('g', '3'),
+        }),
+      ]);
+
+      expect(helper.getModifier(Nutrient.fat), NutrientModifier.lessThan);
+      expect(helper.getModifier(Nutrient.sugars), isNull);
+      expect(helper.isEdited(), isFalse);
+
+      helper.setNutrientModifier(
+        Nutrient.sugars,
+        NutrientModifier.approximately,
+      );
+      expect(
+        helper.getModifier(Nutrient.sugars),
+        NutrientModifier.approximately,
+      );
+      expect(helper.isEdited(), isTrue);
+
+      _type(helper, Nutrient.fat, '1');
+      final String body = _body(helper)!;
+      expect(
+        body,
+        contains('"sugars":{"unit":"g","value_string":"3","modifier":"~"}'),
+      );
+      expect(
+        body,
+        contains('"fat":{"unit":"g","value_string":"1","modifier":"<"}'),
+      );
+    });
+
+    test('clears modifier when nutrient value is cleared', () {
+      final NutritionContainerHelper helper = _helper(<Map<String, dynamic>>[
+        _inputSet(_packaging, '100g', <String, Map<String, dynamic>>{
+          'fat': <String, dynamic>{..._value('g', '0.5'), 'modifier': '>'},
+        }),
+      ]);
+      _type(helper, Nutrient.fat, '');
+      expect(_body(helper), contains('"fat":{"unit":"g","value_string":""}'));
+    });
   });
 }
